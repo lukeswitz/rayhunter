@@ -3,19 +3,22 @@
 //! the term to refer to a structured, fully parsed message in any telcom
 //! standard.
 
+use crate::gsmtap::{GsmtapMessage, GsmtapType, LteNasSubtype, LteRrcSubtype};
+use pycrate_rs::nas::NASMessage;
 use telcom_parser::{decode, lte_rrc};
 use thiserror::Error;
-use crate::gsmtap::{GsmtapMessage, GsmtapType, LteNasSubtype, LteRrcSubtype};
 
 #[derive(Error, Debug)]
 pub enum InformationElementError {
-    #[error("Failed decoding")]
-    DecodingError(#[from] telcom_parser::ParsingError),
+    #[error("Failed decoding RRC message")]
+    RRCDecodingError(#[from] telcom_parser::ParsingError),
+    #[error("Failed decoding NAS message")]
+    NASDecodingError(#[from] pycrate_rs::nas::ParseError),
     #[error("Unsupported LTE RRC subtype {0:?}")]
     UnsupportedGsmtapType(GsmtapType),
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug)]
 pub enum InformationElement {
     GSM,
     UMTS,
@@ -25,7 +28,7 @@ pub enum InformationElement {
     FiveG,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug)]
 pub enum LteInformationElement {
     DlCcch(lte_rrc::DL_CCCH_Message),
     // This element of the enum is substantially larger than the others,
@@ -44,9 +47,7 @@ pub enum LteInformationElement {
     SbcchSlBch(lte_rrc::SBCCH_SL_BCH_Message),
     SbcchSlBchV2x(lte_rrc::SBCCH_SL_BCH_Message_V2X_r14),
 
-    // FIXME: actually parse NAS messages
-    NAS(Vec<u8>),
-
+    NAS(NASMessage),
     // FIXME: unclear which message these "NB" types map to
     //DlCcchNb(),
     //DlDcchNb(),
@@ -65,8 +66,8 @@ impl TryFrom<&GsmtapMessage> for InformationElement {
     fn try_from(gsmtap_msg: &GsmtapMessage) -> Result<Self, Self::Error> {
         match gsmtap_msg.header.gsmtap_type {
             GsmtapType::LteRrc(lte_rrc_subtype) => {
-                use LteRrcSubtype as L;
                 use LteInformationElement as R;
+                use LteRrcSubtype as L;
                 let lte = match lte_rrc_subtype {
                     L::DlCcch => R::DlCcch(decode(&gsmtap_msg.payload)?),
                     L::DlDcch => R::DlDcch(Box::new(decode(&gsmtap_msg.payload)?)),
@@ -82,14 +83,23 @@ impl TryFrom<&GsmtapMessage> for InformationElement {
                     L::BcchDlSchMbms => R::BcchDlSchMbms(decode(&gsmtap_msg.payload)?),
                     L::SbcchSlBch => R::SbcchSlBch(decode(&gsmtap_msg.payload)?),
                     L::SbcchSlBchV2x => R::SbcchSlBchV2x(decode(&gsmtap_msg.payload)?),
-                    _ => return Err(InformationElementError::UnsupportedGsmtapType(gsmtap_msg.header.gsmtap_type)),
+                    _ => {
+                        return Err(InformationElementError::UnsupportedGsmtapType(
+                            gsmtap_msg.header.gsmtap_type,
+                        ));
+                    }
                 };
                 Ok(InformationElement::LTE(Box::new(lte)))
-            },
+            }
             GsmtapType::LteNas(LteNasSubtype::Plain) => {
-                Ok(InformationElement::LTE(Box::new(LteInformationElement::NAS(gsmtap_msg.payload.clone()))))
-            },
-            _ => Err(InformationElementError::UnsupportedGsmtapType(gsmtap_msg.header.gsmtap_type)),
+                let msg = NASMessage::parse(&gsmtap_msg.payload)?;
+                Ok(InformationElement::LTE(Box::new(
+                    LteInformationElement::NAS(msg),
+                )))
+            }
+            _ => Err(InformationElementError::UnsupportedGsmtapType(
+                gsmtap_msg.header.gsmtap_type,
+            )),
         }
     }
 }

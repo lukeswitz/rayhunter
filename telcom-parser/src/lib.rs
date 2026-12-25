@@ -1,5 +1,7 @@
-use asn1_codecs::{uper::UperCodec, PerCodecData, PerCodecError};
+use asn1_codecs::{PerCodecData, PerCodecError, uper::UperCodec};
 use thiserror::Error;
+#[allow(warnings, unused, unreachable_patterns, non_camel_case_types)]
+pub mod lte_lpp;
 #[allow(warnings, unused, unreachable_patterns, non_camel_case_types)]
 pub mod lte_rrc;
 
@@ -10,9 +12,9 @@ pub enum ParsingError {
 }
 
 pub fn decode<T>(data: &[u8]) -> Result<T, ParsingError>
-    where T: UperCodec<Output = T>
+where
+    T: UperCodec<Output = T>,
 {
     let mut asn_data = PerCodecData::from_slice_uper(data);
-    T::uper_decode(&mut asn_data)
-        .map_err(ParsingError::UperDecodeError)
+    T::uper_decode(&mut asn_data).map_err(ParsingError::UperDecodeError)
 }

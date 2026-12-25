@@ -1,10 +1,10 @@
+use asn1_codecs::{PerCodecData, uper::UperCodec};
 use telcom_parser::lte_rrc::BCCH_DL_SCH_Message;
-use asn1_codecs::{uper::UperCodec, PerCodecData};
 
 fn hex_to_bin(hex: &str) -> Vec<u8> {
     (0..hex.len())
         .step_by(2)
-        .map(|i| u8::from_str_radix(&hex[i..i+2], 16).unwrap())
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
         .collect()
 }
 
